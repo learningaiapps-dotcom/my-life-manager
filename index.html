@@ -25,6 +25,8 @@ td:last-child,th:last-child{text-align:right}#toast{position:fixed;bottom:18px;l
 .center{max-width:360px;margin:12vh auto;padding:0 16px}.center form{grid-template-columns:1fr}:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
+<script src="astrology.js" charset="utf-8"></script>
 </head><body><div id="app"></div><div id="toast" role="status"></div>
 <script>
 const SB=supabase.createClient('https://bqlcascgmkgtpdihksnq.supabase.co','sb_publishable_yG2I9WGBg_yjOXK-G6B8Wg_yY2wLWa5');
@@ -171,6 +173,7 @@ async function dashboard(){const[s,e]=range(today().slice(0,7)),t=today(),in30=l
  const tm=milk.find(r=>r.entry_date===t),bd=con.map(c=>{const[,mo,d]=c.birthday.split('-').map(Number);let n=new Date(new Date().getFullYear(),mo-1,d);if(ld(n)<t)n=new Date(n.getFullYear()+1,mo-1,d);return{c,n:ld(n)}}).filter(x=>x.n<=in30).sort((a,b)=>a.n<b.n?-1:1);
  const dn=await dueItems();
  return`<h2>Dashboard</h2><div class=tiles>${NAV.filter(n=>n[0]!=='dashboard').map(([k,l])=>`<button class="tile${k==='daily'&&dn.length?' hot':''}" onclick="view='${k}';render()">${l}${k==='daily'&&dn.length?'<br>'+dn.length+' due':''}</button>`).join('')}</div><div class=grid><div class=card>Spent this month<div class=big>${inr(netSpend(ex))}</div></div><div class=card>Bills outstanding<div class=big>${inr(sum(bills,r=>r.amount_due))}</div></div><div class=card>Milk this month<div class=big>${inr(sum(milk,milkCharge))}</div><span class=m>Today: ${tm?inr(milkCharge(tm)):'not recorded'}</span></div></div>
+ ${astroCard()}
  <div class=card><b>Upcoming reminders</b>${rem.map(r=>`<div>${new Date(r.remind_at).toLocaleString('en-IN')} — ${esc(r.title)}</div>`).join('')||'<div class=m>None</div>'}</div>
  <div class=card><b>School: next 14 days</b>${ki.map(i=>`<div>${i.item_date} — ${esc(kids.find(k=>k.id===i.kid_id)?.name||'')}: ${esc(i.title)} (${i.kind})</div>`).join('')||'<div class=m>None</div>'}</div>
  <div class=card><b>Birthdays in 30 days</b>${bd.map(x=>`<div>${x.n} — ${esc(x.c.name)}</div>`).join('')||'<div class=m>None</div>'}</div>
@@ -194,10 +197,10 @@ async function wipe(){if(prompt('This permanently deletes all your records and f
  for(const b of['personal-documents','bill-attachments']){const{data}=await SB.storage.from(b).list(U.id,{limit:1000});if(data?.length)await SB.storage.from(b).remove(data.map(f=>U.id+'/'+f.name))}
  for(const t of['bill_payments','bills',...TABLES.filter(x=>x!=='bills'&&x!=='bill_payments')])await SB.from(t).delete().eq('user_id',U.id);toast('All your data was deleted');render()}
 
-const NAV=[['dashboard','Home'],['daily','Daily tasks'],['documents','Documents'],['milk','Milk'],['expenses','Expenses'],['bills','Bills'],['kids','Kids'],['contacts','Birthdays'],['updates','Notes'],['reminders','Reminders'],['reports','Reports'],['settings','Settings']];
+const NAV=[['dashboard','Home'],['daily','Daily tasks'],['documents','Documents'],['milk','Milk'],['expenses','Expenses'],['bills','Bills'],['kids','Kids'],['contacts','Birthdays'],['updates','Notes'],['reminders','Reminders'],['astro','Astrology'],['reports','Reports'],['settings','Settings']];
 async function render(){if(!U||locked)return boot();
  app.innerHTML=`<nav>${NAV.map(([k,l])=>`<button data-k="${k}" class="${k===view?'on':''}" onclick="view='${k}';render()">${l}</button>`).join('')}</nav><main>Loading…</main>`;
- const html=await({dashboard,milk:milkView,reports,settings,kids:kidsView,daily:dailyView}[view]||(()=>mod(view)))();$('main').innerHTML=html;if(view!=='daily'&&view!=='dashboard')badge();else if(view==='daily')badge()}
+ const html=await({dashboard,milk:milkView,reports,settings,kids:kidsView,daily:dailyView,astro:astroView}[view]||(()=>mod(view)))();$('main').innerHTML=html;if(view!=='daily'&&view!=='dashboard')badge();else if(view==='daily')badge()}
 
 SB.auth.onAuthStateChange((ev,s)=>{U=s?.user||null;setTimeout(()=>{if(ev==='PASSWORD_RECOVERY')recovery();else if(ev==='SIGNED_OUT'){pinRow=null;locked=true;boot()}else if(ev==='INITIAL_SESSION'||ev==='SIGNED_IN'){if(ev==='SIGNED_IN'&&pinRow)return;boot()}})});
 </script></body></html>
