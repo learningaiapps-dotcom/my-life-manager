@@ -86,7 +86,7 @@ function astroWeekly(p){const t=new Date(),mon=new Date(t.getFullYear(),t.getMon
  <p><b>Best days:</b> ${good.map(x=>fmtD(x.d)).join(', ')||'none stand out'}<br><b>Go slow on:</b> ${bad.map(x=>fmtD(x.d)).join(', ')||'no difficult days'}</p>
  <table>${days.map(x=>`<tr><td>${fmtD(x.d)}</td><td>${KEY[x.h]}</td><td>${pill(x.tone)}</td></tr>`).join('')}</table></div>`}
 
-const AREA_S=['health and self','money and family','effort and communication','home and family peace','children and studies','work and health','partnerships','big decisions','luck and learning','career','income and friends','spending'];
+const AREA_S=['health','family money','communication','home life','children','daily work','partnerships','big decisions','travel and learning','career','income','spending'];
 function astroMonthly(p){const t=new Date(),m0=new Date(t.getFullYear(),t.getMonth()+astroOff,1),n=new Date(m0.getFullYear(),m0.getMonth()+1,0).getDate(),mid=noon(ld(new Date(m0.getFullYear(),m0.getMonth(),15)));
  const days=[...Array(n)].map((_,i)=>{const d=noon(ld(new Date(m0.getFullYear(),m0.getMonth(),i+1)));return{d,...dayReading(p,d)}});
  const pl=PL.map(x=>{const h=houseOf(x.b,mid,p.sys,p.sign);return{h,ok:x.g.includes(h)}}),score=pl.filter(x=>x.ok).length;
