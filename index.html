@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>My Life Manager</title>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1f3a34">
+<link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="LifeManager">
 <style>
 :root{--bg:#f2f4ef;--ink:#1f3a34;--tx:#1d2724;--mu:#66756f;--ln:#d5dcd5;--ac:#c98a00;--cd:#fff;--rd:#a3331f}
 @media(prefers-color-scheme:dark){:root{--bg:#141c19;--ink:#cfe3da;--tx:#e6eee9;--mu:#8da39a;--ln:#2c3a35;--ac:#e5a820;--cd:#1b2622;--rd:#e5765f}}
@@ -24,12 +25,13 @@ td:last-child,th:last-child{text-align:right}#toast{position:fixed;bottom:18px;l
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:10px 0}.tile{background:var(--cd);color:var(--ink);border:2px solid var(--ink);border-radius:10px;padding:20px 8px;font-weight:700;font-size:1rem;text-align:center;position:relative}.tile:active{background:var(--ac);color:#1d1600}.tile.hot{border-color:var(--ac);background:var(--ac);color:#1d1600}
 .center{max-width:360px;margin:12vh auto;padding:0 16px}.center form{grid-template-columns:1fr}:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="localdb.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
 <script src="astrology.js" charset="utf-8"></script>
 </head><body><div id="app"></div><div id="toast" role="status"></div>
 <script>
-const SB=supabase.createClient('https://bqlcascgmkgtpdihksnq.supabase.co','sb_publishable_yG2I9WGBg_yjOXK-G6B8Wg_yY2wLWa5');
+const SB=LDB; /* all data stays on this device */
+const CLOUD=['https://bqlcascgmkgtpdihksnq.supabase.co','sb_publishable_yG2I9WGBg_yjOXK-G6B8Wg_yY2wLWa5']; /* old online version, used only to move data here once */
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inr=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n||0);
@@ -54,39 +56,22 @@ function bump(){clearTimeout(tmr);if(!locked&&pinRow)tmr=setTimeout(lockNow,(pin
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(!locked&&hiddenAt&&Date.now()-hiddenAt>30000)lockNow()});
 
-/* ---------- Auth screens ---------- */
-function authScreen(mode='in'){
- app.innerHTML=`<div class=center><h1>My Life Manager</h1><p class=m>Your private space for documents, milk, expenses, bills and reminders.</p><div class=card><form onsubmit="event.preventDefault();doAuth('${mode}')">
- ${mode==='up'?'<label>Your name<input id=nm autocomplete=name></label>':''}<label>Email<input id=em type=email autocomplete=email required></label>
- ${mode==='forgot'?'':'<label>Password (min 8 characters)<input id=pw type=password minlength=8 autocomplete="'+(mode==='up'?'new':'current')+'-password" required></label>'}
- <button>${{in:'Sign in',up:'Create account',forgot:'Send reset link'}[mode]}</button></form></div>
- <p>${mode!=='in'?'<a href=# onclick="authScreen();return false">Sign in</a> · ':''}${mode!=='up'?'<a href=# onclick="authScreen(\'up\');return false">Create account</a> · ':''}${mode!=='forgot'?'<a href=# onclick="authScreen(\'forgot\');return false">Forgot password</a>':''}</p></div>`}
-async function doAuth(mode){const email=$('#em').value.trim(),pw=$('#pw')?.value;let r;const back=location.origin+location.pathname;
- if(mode==='in')r=await SB.auth.signInWithPassword({email,password:pw});
- else if(mode==='up'){r=await SB.auth.signUp({email,password:pw,options:{emailRedirectTo:back,data:{display_name:$('#nm').value.trim()||undefined}}});
-  if(!r.error&&!r.data.session)return toast('Check your email and click the verification link, then sign in.')}
- else{r=await SB.auth.resetPasswordForEmail(email,{redirectTo:back});if(!r.error)return toast('If that email exists, a reset link has been sent.')}
- if(r.error)toast(r.error.message)}
-function recovery(){app.innerHTML=`<div class=center><h1>Set a new password</h1><div class=card><form onsubmit="event.preventDefault();newPw()"><label>New password<input id=pw type=password minlength=8 required></label><button>Save password</button></form></div></div>`}
-async function newPw(){const{error}=await SB.auth.updateUser({password:$('#pw').value});if(error)return toast(error.message);toast('Password updated');boot()}
-
+/* ---------- PIN (the only way in; data never leaves this device) ---------- */
 function pinScreen(mode){const setup=mode==='set';
- app.innerHTML=`<div class=center><h1>${setup?'Create your 4-digit PIN':'Enter PIN'}</h1><p class=m>${setup?'The PIN locks this app on your device. Your password still protects your account.':'Your data is locked.'}</p><div class=card><form onsubmit="event.preventDefault();${setup?'savePin()':'tryPin()'}">
+ app.innerHTML=`<div class=center><h1>${setup?'Create your 4-digit PIN':'Enter PIN'}</h1><p class=m>${setup?'Welcome to My Life Manager. Everything you add is saved only on this phone or laptop, never online. Choose a 4-digit PIN to lock the app.':'Your data is locked.'}</p><div class=card><form onsubmit="event.preventDefault();${setup?'savePin()':'tryPin()'}">
  <input id=pin type=password inputmode=numeric pattern="[0-9]{4}" maxlength=4 autocomplete=off required aria-label="PIN" style="font-size:1.6rem;text-align:center;letter-spacing:.5em">
  ${setup?'<input id=pin2 type=password inputmode=numeric pattern="[0-9]{4}" maxlength=4 placeholder="Repeat PIN" required style="text-align:center">':''}<button>${setup?'Save PIN':'Unlock'}</button></form></div>
- ${setup?'':'<p><a href=# onclick="resetPin();return false">Forgot PIN?</a> · <a href=# onclick="SB.auth.signOut();return false">Sign out</a></p>'}</div>`;$('#pin').focus()}
+ ${setup?'':'<p><a href=# onclick="resetPin();return false">Forgot PIN?</a></p>'}</div>`;$('#pin').focus()}
 async function savePin(){const p=$('#pin').value;if(!/^\d{4}$/.test(p))return toast('PIN must be 4 digits');if(p!==$('#pin2').value)return toast('PINs do not match');
  const salt=b64(crypto.getRandomValues(new Uint8Array(16)));const row={user_id:U.id,pin_salt:salt,pin_hash:await hashPin(p,salt),lock_after_minutes:pinRow?.lock_after_minutes||5};
- const{data,error}=await SB.from('user_pins').upsert(row,{onConflict:'user_id'}).select().single();if(error)return toast(error.message);pinRow=data;locked=false;localStorage.removeItem('lm_fail');boot()}
+ const{data,error}=await SB.from('user_pins').upsert(row,{onConflict:'user_id'}).select().single();if(error)return toast(error.message);pinRow=data;locked=false;localStorage.removeItem('lm_fail');navigator.storage?.persist?.();boot()}
 async function tryPin(){const f=fails();if(Date.now()<f.until)return toast('Too many attempts. Try again in '+Math.ceil((f.until-Date.now())/1000)+' seconds.');
  const ok=await hashPin($('#pin').value,pinRow.pin_salt)===pinRow.pin_hash;
  if(ok){localStorage.removeItem('lm_fail');locked=false;boot()}else{const n=f.n+1;localStorage.setItem('lm_fail',JSON.stringify({n,until:n>=3?Date.now()+Math.min(2**(n-3)*30,3600)*1000:0}));toast('Wrong PIN');$('#pin').value=''}}
-function resetPin(){app.innerHTML=`<div class=center><h1>Reset PIN</h1><p class=m>Confirm your account password to create a new PIN.</p><div class=card><form onsubmit="event.preventDefault();doReset()"><label>Password<input id=pw type=password required autocomplete=current-password></label><button>Continue</button></form></div><p><a href=# onclick="boot();return false">Back</a></p></div>`}
-async function doReset(){const{error}=await SB.auth.signInWithPassword({email:U.email,password:$('#pw').value});if(error)return toast('Password incorrect');
- await SB.from('user_pins').delete().eq('user_id',U.id);pinRow=null;localStorage.removeItem('lm_fail');boot()}
-
+function resetPin(){app.innerHTML=`<div class=center><h1>Forgot PIN</h1><p>Your data is only on this device and is locked by your PIN, so it cannot be unlocked without it.</p><p>You can erase this device and start again. If you have a backup file, you can restore it after creating a new PIN.</p><div class=card><form onsubmit="event.preventDefault();doReset()"><label>Type ERASE to delete everything on this device<input id=er autocomplete=off></label><button class=r>Erase and start again</button></form></div><p><a href=# onclick="boot();return false">Back</a></p></div>`}
+async function doReset(){if($('#er').value.trim()!=='ERASE')return toast('Type ERASE to confirm');await LDB.eraseAll();pinRow=null;localStorage.removeItem('lm_fail');U=await LDB.init();boot()}
 async function boot(){
- if(!U)return authScreen();
+ if(!U)U=await LDB.init();
  if(!pinRow){const{data}=await SB.from('user_pins').select('*').maybeSingle();pinRow=data||null}
  if(!pinRow)return pinScreen('set');if(locked)return pinScreen('unlock');bump();render()}
 
@@ -133,8 +118,8 @@ async function save(m){const c=MODS[m],row={};
 async function del(m,id){if(!confirm('Delete this entry? This cannot be undone.'))return;const c=MODS[m],r=rows[m].find(x=>x.id===id);
  const{error}=await SB.from(c.t).delete().eq('id',id);if(error)return toast(error.message);
  if(r.storage_path)await SB.storage.from(c.bucket).remove([r.storage_path]);toast('Deleted');render()}
-async function openFile(m,id,dl){const c=MODS[m],r=rows[m].find(x=>x.id===id);const{data,error}=await SB.storage.from(c.bucket).createSignedUrl(r.storage_path,60,dl?{download:r.file_name||true}:undefined);if(error)return toast(error.message);
- if(dl){const a=document.createElement('a');a.href=data.signedUrl;a.download='';document.body.appendChild(a);a.click();a.remove()}else open(data.signedUrl,'_blank','noopener')}
+async function openFile(m,id,dl){const c=MODS[m],r=rows[m].find(x=>x.id===id);const{data,error}=await SB.storage.from(c.bucket).createSignedUrl(r.storage_path,60);if(error)return toast(error.message);
+ if(dl){const a=document.createElement('a');a.href=data.signedUrl;a.download=r.file_name||(r.title||'file')+'.'+r.storage_path.split('.').pop();document.body.appendChild(a);a.click();a.remove()}else open(data.signedUrl,'_blank','noopener')}
 async function shrink(f){if(!f.type.startsWith('image/')||(f.type==='image/png'&&f.size<2e6))return f;try{const b=await createImageBitmap(f),k=Math.min(1,1800/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=b.width*k;c.height=b.height*k;c.getContext('2d').drawImage(b,0,0,c.width,c.height);const bl=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));return bl&&bl.size<f.size?new File([bl],f.name.replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'}):f}catch{return f}}
 async function putFile(bucket,file){file=await shrink(file);if(!['application/pdf','image/jpeg','image/png'].includes(file.type)||file.size>10485760)throw'Only PDF, JPG or PNG files up to 10 MB are allowed';
  const path=`${U.id}/${crypto.randomUUID()}.${file.name.split('.').pop().toLowerCase()}`;const{error}=await SB.storage.from(bucket).upload(path,file,{contentType:file.type});if(error)throw error.message;return{path,file}}
@@ -168,11 +153,14 @@ async function kidsView(){const a=await mod('kids');const b=rows.kids.length?awa
 /* ---------- Views ---------- */
 async function milkView(){const a=await mod('milk'),b=await mod('milk_payments');const ch=sum(rows.milk,milkCharge),pd=sum(rows.milk_payments,r=>r.amount);
  return a+`<div class=card><b>${cur} summary</b><div class=grid><div>Litres<div class=big>${sum(rows.milk,r=>r.status==='missed'?0:+r.morning_litres+ +r.evening_litres).toFixed(1)}</div></div><div>Charge<div class=big>${inr(ch)}</div></div><div>Paid<div class=big>${inr(pd)}</div></div><div>Balance<div class=big>${inr(ch-pd)}</div></div></div></div>`+b}
+async function homeCards(){const c=await LDB.counts(),n=Object.entries(c).filter(([k])=>k!=='user_pins'&&k!=='_files').reduce((a,[,v])=>a+v,0),lb=await LDB.kvGet('last_backup');
+ if(!n)return`<div class=card><b>Getting started</b><p class=m>Your data is saved only on this device. Used My Life Manager online before, or have a backup file?</p><div class=acts style="flex-wrap:wrap"><button class=g onclick="view='move';render()">Move my online data here</button><button class=g onclick="view='settings';render()">Restore a backup</button></div></div>`;
+ if(!lb||Date.now()-new Date(lb)>30*864e5)return`<div class=card style="border-color:var(--ac)"><b>Back up your data</b><p class=m>${lb?'Your last backup was more than 30 days ago.':'You have not made a backup yet.'} If this phone is lost or reset, a backup file is the only way to get your data back.</p><button onclick="backupNow()">Download backup file</button></div>`;return''}
 async function dashboard(){const[s,e]=range(today().slice(0,7)),t=today(),in30=ld(new Date(Date.now()+30*864e5)),in60=ld(new Date(Date.now()+60*864e5)),in14=ld(new Date(Date.now()+14*864e5));
  const[ex,milk,bills,con,docs,rem,ki,kids]=await Promise.all([Q('expenses','expense_date',s,e),Q('milk_entries','entry_date',s,e),SB.from('bills').select('*').in('status',['unpaid','partial']).order('due_date').then(r=>r.data||[]),SB.from('contacts').select('*').not('birthday','is',null).then(r=>r.data||[]),SB.from('documents').select('*').gte('expiry_date',t).lte('expiry_date',in60).order('expiry_date').then(r=>r.data||[]),SB.from('reminders').select('*').eq('status','active').gte('remind_at',new Date().toISOString()).order('remind_at').limit(5).then(r=>r.data||[]),SB.from('kid_items').select('*').eq('status','active').gte('item_date',t).lte('item_date',in14).order('item_date').limit(6).then(r=>r.data||[]),SB.from('kids').select('*').then(r=>r.data||[])]);
  const tm=milk.find(r=>r.entry_date===t),bd=con.map(c=>{const[,mo,d]=c.birthday.split('-').map(Number);let n=new Date(new Date().getFullYear(),mo-1,d);if(ld(n)<t)n=new Date(n.getFullYear()+1,mo-1,d);return{c,n:ld(n)}}).filter(x=>x.n<=in30).sort((a,b)=>a.n<b.n?-1:1);
  const dn=await dueItems();
- return`<h2>Dashboard</h2><div class=tiles>${NAV.filter(n=>n[0]!=='dashboard').map(([k,l])=>`<button class="tile${k==='daily'&&dn.length?' hot':''}" onclick="view='${k}';render()">${l}${k==='daily'&&dn.length?'<br>'+dn.length+' due':''}</button>`).join('')}</div><div class=grid><div class=card>Spent this month<div class=big>${inr(netSpend(ex))}</div></div><div class=card>Bills outstanding<div class=big>${inr(sum(bills,r=>r.amount_due))}</div></div><div class=card>Milk this month<div class=big>${inr(sum(milk,milkCharge))}</div><span class=m>Today: ${tm?inr(milkCharge(tm)):'not recorded'}</span></div></div>
+ return`<h2>Dashboard</h2>${await homeCards()}<div class=tiles>${NAV.filter(n=>n[0]!=='dashboard').map(([k,l])=>`<button class="tile${k==='daily'&&dn.length?' hot':''}" onclick="view='${k}';render()">${l}${k==='daily'&&dn.length?'<br>'+dn.length+' due':''}</button>`).join('')}</div><div class=grid><div class=card>Spent this month<div class=big>${inr(netSpend(ex))}</div></div><div class=card>Bills outstanding<div class=big>${inr(sum(bills,r=>r.amount_due))}</div></div><div class=card>Milk this month<div class=big>${inr(sum(milk,milkCharge))}</div><span class=m>Today: ${tm?inr(milkCharge(tm)):'not recorded'}</span></div></div>
  ${astroCard()}
  <div class=card><b>Upcoming reminders</b>${rem.map(r=>`<div>${new Date(r.remind_at).toLocaleString('en-IN')} — ${esc(r.title)}</div>`).join('')||'<div class=m>None</div>'}</div>
  <div class=card><b>School: next 14 days</b>${ki.map(i=>`<div>${i.item_date} — ${esc(kids.find(k=>k.id===i.kid_id)?.name||'')}: ${esc(i.title)} (${i.kind})</div>`).join('')||'<div class=m>None</div>'}</div>
@@ -187,20 +175,52 @@ async function reports(){const[s,e]=range(cur),[ps,pe]=range(prev(cur));
  <div class=card><b>By category</b><table>${Object.entries(cat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${inr(v)}</td></tr>`).join('')||'<tr><td>No expenses</td><td></td></tr>'}</table><p class=m>Transfers and credit card repayments are not counted, so card spending is counted once, when you buy.</p><button onclick="csv()">Download CSV</button></div>`}
 function csv(){const h=['expense_date','category','amount','transaction_type','payment_method','description'];const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
  const t=[h.join(','),...rows.rep.map(r=>h.map(k=>q(r[k])).join(','))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=`expenses-${cur}.csv`;a.click()}
-async function settings(){return`<h2>Settings</h2><div class=card><b>Account</b><p>${esc(U.email)}</p><form onsubmit="event.preventDefault();setLock()"><label>Lock after minutes of inactivity<input id=lk type=number min=1 max=120 value="${pinRow.lock_after_minutes}"></label><button>Save</button></form></div>
- <div class=card><button class=g onclick="pinRow=null;SB.from('user_pins').delete().eq('user_id',U.id).then(boot)">Change PIN</button> <button class=g onclick="lockNow()">Lock now</button> <button class=g onclick="exportAll()">Download all my data</button> <button class=r onclick="wipe()">Delete all my data</button> <button onclick="SB.auth.signOut()">Sign out</button></div>
- <p class=m>Currency is Indian rupees. To delete your sign-in account itself, contact the app owner after deleting your data.</p>`}
+async function settings(){const lb=await LDB.kvGet('last_backup');return`<h2>Settings</h2>
+ <div class=card><b>Where your data is</b><p>Everything is saved only on this device, in this browser. Nothing is sent online. Your phone and your laptop each keep their own copy; use a backup file to move data between them.</p></div>
+ <div class=card><b>Backup</b><p class=m>${lb?'Last backup: '+new Date(lb).toLocaleString('en-IN'):'You have not made a backup yet.'} Keep the backup file somewhere safe (for example Google Drive or a pen drive). It contains all your records and documents, so do not share it.</p>
+ <div class=acts style="flex-wrap:wrap"><button onclick="backupNow()">Download backup file</button><label style="${lbl}">Restore from backup file<input type=file accept=".json,application/json" hidden onchange="restoreFile(this)"></label></div></div>
+ <div class=card><b>Lock</b><form onsubmit="event.preventDefault();setLock()"><label>Lock after minutes of inactivity<input id=lk type=number min=1 max=120 value="${pinRow.lock_after_minutes}"></label><button>Save</button></form>
+ <p><button class=g onclick="pinRow=null;SB.from('user_pins').delete().eq('user_id',U.id).then(boot)">Change PIN</button> <button class=g onclick="lockNow()">Lock now</button></p></div>
+ <div class=card><b>Used the online version before?</b><p class=m>Copy your old online records and documents onto this device, then remove them from the internet.</p><button class=g onclick="view='move';render()">Move my online data here</button></div>
+ <div class=card><button class=r onclick="wipe()">Delete all my data on this device</button><p class=m>Install the app: on Android open the browser menu and tap <b>Install app</b> or <b>Add to Home screen</b>; on iPhone tap Share, then <b>Add to Home Screen</b>.</p></div>`}
 async function setLock(){const n=Math.min(120,Math.max(1,+$('#lk').value||5));const{error}=await SB.from('user_pins').update({lock_after_minutes:n}).eq('user_id',U.id);if(error)return toast(error.message);pinRow.lock_after_minutes=n;toast('Saved')}
 const TABLES=['documents','milk_entries','milk_payments','expenses','bills','bill_payments','contacts','updates','reminders','kids','kid_items','tasks','task_acks'];
-async function exportAll(){const o={};for(const t of TABLES)o[t]=(await SB.from(t).select('*')).data;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:'application/json'}));a.download='my-life-manager-data.json';a.click()}
-async function wipe(){if(prompt('This permanently deletes all your records and files. Type DELETE to confirm.')!=='DELETE')return;
- for(const b of['personal-documents','bill-attachments']){const{data}=await SB.storage.from(b).list(U.id,{limit:1000});if(data?.length)await SB.storage.from(b).remove(data.map(f=>U.id+'/'+f.name))}
- for(const t of['bill_payments','bills',...TABLES.filter(x=>x!=='bills'&&x!=='bill_payments')])await SB.from(t).delete().eq('user_id',U.id);toast('All your data was deleted');render()}
+async function backupNow(){toast('Preparing backup…');const b=await LDB.backup();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='my-life-manager-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();toast('Backup downloaded. Keep the file somewhere safe.');if(view==='settings'||view==='dashboard')setTimeout(render,500)}
+async function restoreFile(el){const f=el.files[0];el.value='';if(!f)return;if(!confirm('Restore this backup? It replaces everything currently on this device (your PIN stays the same).'))return;
+ try{const r=await LDB.restore(await f.text());U=await LDB.init();toast('Restored '+r.tables+' records and '+r.files+' files');view='dashboard';render()}catch(x){toast(String(x))}}
+async function wipe(){if(prompt('This permanently deletes all your records and files on this device. Type DELETE to confirm.')!=='DELETE')return;
+ const pin=pinRow,meta=U.user_metadata;await LDB.eraseAll();await SB.from('user_pins').upsert(pin,{onConflict:'user_id'});await LDB.kvSet('user_meta',meta);toast('All your data on this device was deleted');render()}
+
+/* ---------- One-time move from the old online version ---------- */
+let cloud=null,moved=null;
+function cloudLib(){return window.supabase?Promise.resolve():new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';sc.onload=res;sc.onerror=()=>rej('Could not reach the online service. Check your internet connection.');document.head.appendChild(sc)})}
+const BUCKETS=['personal-documents','bill-attachments'];
+async function moveView(){if(moved)return`<h2>Move online data</h2><div class=card><b>Copied to this device</b><p>${moved.rows} records and ${moved.files} files are now on this device, and the counts match the online copy.</p>
+ <p>Now remove them from the internet. This cannot be undone, so make a backup file first.</p><div class=acts style="flex-wrap:wrap"><button class=g onclick="backupNow()">Download backup file</button><button class=r onclick="cloudDelete()">Delete my data from the cloud</button></div></div>`;
+ return`<h2>Move online data</h2><p>Sign in with the email and password you used in the online version. Your records and documents will be copied to this device. After checking that everything arrived, you can delete the online copy.</p>
+ <div class=card><form onsubmit="event.preventDefault();moveData()"><label>Email<input id=em type=email autocomplete=email required></label><label>Password<input id=pw type=password autocomplete=current-password required></label><button>Copy my data to this device</button></form></div><p class=m>Needs internet for this one step only. Large documents may take a few minutes.</p>`}
+async function moveData(){try{toast('Connecting…');await cloudLib();cloud=supabase.createClient(...CLOUD,{auth:{persistSession:false}});
+ const{data:au,error:ae}=await cloud.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});if(ae)throw ae.message;const cu=au.user;
+ const meta=au.user.user_metadata||{};if(meta.astro&&!U.user_metadata.astro)await SB.auth.updateUser({data:{astro:meta.astro}});
+ let rows=0,files=0;const want={};
+ for(const t of TABLES){const all=[];for(let o=0;;o+=1000){const{data,error}=await cloud.from(t).select('*').range(o,o+999);if(error)throw t+': '+error.message;all.push(...data);if(data.length<1000)break}
+  want[t]=all.length;await LDB.putRows(t,all.map(r=>({...r,user_id:'local'})));rows+=all.length;toast('Copied '+rows+' records…')}
+ const paths=[];for(const b of BUCKETS)for(let o=0;;o+=1000){const{data,error}=await cloud.storage.from(b).list(cu.id,{limit:1000,offset:o});if(error)throw error.message;data.filter(f=>f.id).forEach(f=>paths.push([b,cu.id+'/'+f.name]));if(data.length<1000)break}
+ for(const[b,p]of paths){const{data,error}=await cloud.storage.from(b).download(p);if(error)throw'Could not download a file: '+error.message;await LDB.putFile(b+'/'+p,data,data.type,p.split('/').pop());files++;toast('Copied '+files+' of '+paths.length+' files…')}
+ const c=await LDB.counts();for(const t of TABLES)if((c[t]||0)<want[t])throw'Check failed for '+t+'. Nothing was deleted online. Please try again.';
+ moved={rows,files,paths};toast('All copied. Check your data, then delete the online copy.');render()}catch(x){toast(String(x))}}
+async function cloudDelete(){if(prompt('This deletes all your records and documents from the online service for good. Your copy on this device stays. Type DELETE to confirm.')!=='DELETE')return;
+ try{toast('Deleting online copy…');const uid=(await cloud.auth.getUser()).data.user.id;
+  for(const b of BUCKETS){const ps=moved.paths.filter(x=>x[0]===b).map(x=>x[1]);for(let i=0;i<ps.length;i+=100){const{error}=await cloud.storage.from(b).remove(ps.slice(i,i+100));if(error)throw error.message}}
+  const order=['task_acks','bill_payments','bills','kid_items','kids',...TABLES.filter(t=>!['task_acks','bill_payments','bills','kid_items','kids'].includes(t)),'user_pins'];
+  for(const t of order){const{error}=await cloud.from(t).delete().eq('user_id',uid);if(error)throw t+': '+error.message}
+  await cloud.auth.updateUser({data:{astro:null}});await cloud.auth.signOut();cloud=null;moved=null;toast('Your data has been deleted from the cloud.');view='dashboard';render()}catch(x){toast('Could not finish deleting: '+x+'. Try again.')}}
 
 const NAV=[['dashboard','Home'],['daily','Daily tasks'],['documents','Documents'],['milk','Milk'],['expenses','Expenses'],['bills','Bills'],['kids','Kids'],['contacts','Birthdays'],['updates','Notes'],['reminders','Reminders'],['astro','Astrology'],['reports','Reports'],['settings','Settings']];
 async function render(){if(!U||locked)return boot();
  app.innerHTML=`<nav>${NAV.map(([k,l])=>`<button data-k="${k}" class="${k===view?'on':''}" onclick="view='${k}';render()">${l}</button>`).join('')}</nav><main>Loading…</main>`;
- const html=await({dashboard,milk:milkView,reports,settings,kids:kidsView,daily:dailyView,astro:astroView}[view]||(()=>mod(view)))();$('main').innerHTML=html;if(view!=='daily'&&view!=='dashboard')badge();else if(view==='daily')badge()}
+ const html=await({dashboard,milk:milkView,reports,settings,kids:kidsView,daily:dailyView,astro:astroView,move:moveView}[view]||(()=>mod(view)))();$('main').innerHTML=html;if(view!=='daily'&&view!=='dashboard')badge();else if(view==='daily')badge()}
 
-SB.auth.onAuthStateChange((ev,s)=>{U=s?.user||null;setTimeout(()=>{if(ev==='PASSWORD_RECOVERY')recovery();else if(ev==='SIGNED_OUT'){pinRow=null;locked=true;boot()}else if(ev==='INITIAL_SESSION'||ev==='SIGNED_IN'){if(ev==='SIGNED_IN'&&pinRow)return;boot()}})});
+LDB.init().then(u=>{U=u;boot()});
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script></body></html>
