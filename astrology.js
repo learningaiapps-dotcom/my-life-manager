@@ -1,7 +1,7 @@
 /* ---------- Astrology: daily / weekly / monthly readings ----------
    Positions are calculated in the browser with astronomy-engine.
-   Vedic mode uses sidereal positions (Lahiri ayanamsa) counted from your Rashi (moon sign);
-   Western mode uses tropical positions counted from your sun sign. */
+   Vedic (Jyotish) only: sidereal positions (Lahiri ayanamsa), every reading counted from your
+   Rashi (janma rashi, the sign the Moon was in at birth), using Chandra gochara rules. */
 const SIGNS=[['Aries','Mesh','♈'],['Taurus','Vrishabh','♉'],['Gemini','Mithun','♊'],['Cancer','Kark','♋'],['Leo','Simha','♌'],['Virgo','Kanya','♍'],['Libra','Tula','♎'],['Scorpio','Vrishchik','♏'],['Sagittarius','Dhanu','♐'],['Capricorn','Makar','♑'],['Aquarius','Kumbh','♒'],['Pisces','Meen','♓']];
 const NAK=['Ashwini','Bharani','Krittika','Rohini','Mrigashira','Ardra','Punarvasu','Pushya','Ashlesha','Magha','Purva Phalguni','Uttara Phalguni','Hasta','Chitra','Swati','Vishakha','Anuradha','Jyeshtha','Mula','Purva Ashadha','Uttara Ashadha','Shravana','Dhanishta','Shatabhisha','Purva Bhadrapada','Uttara Bhadrapada','Revati'];
 const signName=(i,sys)=>{const s=SIGNS[i];return sys==='western'?`${s[2]} ${s[0]}`:`${s[2]} ${s[1]} (${s[0]})`};
@@ -33,6 +33,7 @@ const PL=[
  {k:'Saturn',b:'Saturn',t:'hard work, discipline, delays and long-term results',g:[2,5,10]},
  {k:'Rahu',b:'Rahu',t:'ambition, foreign links and sudden opportunities',g:[2,5,10]},
  {k:'Ketu',b:'Ketu',t:'detachment, spirituality and letting go',g:[2,5,10]}];
+const NAK_LORD=[['Ketu','brown',7],['Venus','white',6],['Sun','orange',1],['Moon','silver white',2],['Mars','red',9],['Rahu','grey',4],['Jupiter','yellow',3],['Saturn','dark blue',8],['Mercury','green',5]];
 const COLOURS=['red','orange','yellow','green','sky blue','white','cream','pink','purple','navy blue','grey','gold','maroon','silver'];
 let astroTab='daily',astroOff=0,astroEdit=false;
 
@@ -49,38 +50,35 @@ const houseOf=(body,d,sys,my)=>(signOf(body,d,sys)-my+12)%12;
 const retro=(body,d)=>{if(['Sun','Rahu','Ketu'].includes(body))return false;let x=lonOf(body,new Date(+d+864e5))-lonOf(body,d);if(x>180)x-=360;if(x<-180)x+=360;return x<0};
 const noon=s=>new Date(s+'T12:00:00');
 const hash=s=>{let h=7;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h};
-const astroPrefs=()=>U?.user_metadata?.astro||null;
+const astroPrefs=()=>{const a=U?.user_metadata?.astro;return a&&a.sys==='vedic'?{sign:a.sign,sys:'vedic'}:null};
 const fmtD=d=>d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});
 
 async function saveAstro(sign,sys){const{data,error}=await SB.auth.updateUser({data:{astro:{sign,sys}}});if(error)return toast(error.message);U=data.user;astroEdit=false;toast('Saved');render()}
-function findSign(){const dob=$('#a_dob').value,tm=$('#a_tm').value||'12:00',sys=$('#a_sys').value;if(!dob)return toast('Enter your date of birth');
- const d=new Date(dob+'T'+tm+':00'),i=sys==='western'?signOf('Sun',d,'western'):signOf('Moon',d,'vedic');
- $('#a_sign').value=i;toast((sys==='western'?'Your sun sign is ':'Your Rashi is ')+signName(i,sys)+(sys!=='western'&&!$('#a_tm').value?'. Add your birth time for an exact result.':''))}
-function astroSetup(p){const sys=p?.sys||'vedic';
- return`<div class=card><b>${p?'Change your sign':'Set up your sign'}</b><p class=m>Vedic astrology, used in most Indian horoscopes, goes by your <b>Rashi</b> (moon sign). Western astrology goes by your <b>sun sign</b>. Do not know yours? Enter your birth date and time and press Find my sign.</p>
- <form onsubmit="event.preventDefault();saveAstro(+$('#a_sign').value,$('#a_sys').value)">
- <label>System<select id=a_sys><option value=vedic ${sys==='vedic'?'selected':''}>Vedic (Rashi)</option><option value=western ${sys==='western'?'selected':''}>Western (sun sign)</option></select></label>
- <label>Your sign<select id=a_sign>${SIGNS.map((s,i)=>`<option value=${i} ${p?.sign===i?'selected':''}>${s[2]} ${s[1]} / ${s[0]}</option>`).join('')}</select></label>
+function findSign(){const dob=$('#a_dob').value,tm=$('#a_tm').value;if(!dob)return toast('Enter your date of birth');
+ const i=signOf('Moon',new Date(dob+'T'+(tm||'12:00')+':00'),'vedic');$('#a_sign').value=i;toast('Your Rashi is '+signName(i,'vedic')+(tm?'':'. Add your birth time for an exact result.'))}
+function astroSetup(p){
+ return`<div class=card><b>${p?'Change your Rashi':'Set up your Rashi'}</b><p class=m>All readings follow Vedic (Indian) astrology and are based on your <b>Rashi</b>, the sign the Moon was in when you were born. Do not know your Rashi? Enter your birth date and time and press Find my Rashi.</p>
+ <form onsubmit="event.preventDefault();saveAstro(+$('#a_sign').value,'vedic')">
+ <label>Your Rashi<select id=a_sign>${SIGNS.map((s,i)=>`<option value=${i} ${p?.sign===i?'selected':''}>${s[2]} ${s[1]} (${s[0]})</option>`).join('')}</select></label>
  <label>Birth date (optional)<input id=a_dob type=date></label><label>Birth time (optional)<input id=a_tm type=time></label>
- <button type=button class=g onclick="findSign()">Find my sign</button><button>Save</button>${p?`<button type=button class=g onclick="astroEdit=false;render()">Cancel</button>`:''}</form>
- <p class=m>Your birth date and time are only used to work out the sign. They are not saved.</p></div>`}
+ <button type=button class=g onclick="findSign()">Find my Rashi</button><button>Save</button>${p?`<button type=button class=g onclick="astroEdit=false;render()">Cancel</button>`:''}</form>
+ <p class=m>Your birth date and time are only used to work out the Rashi. They are not saved.</p></div>`}
 
-function dayReading(p,d){const h=houseOf('Moon',d,p.sys,p.sign),tone=TONE(h),key=ld(d)+p.sign+p.sys,ms=signOf('Moon',d,p.sys);
- const nk=NAK[Math.floor(sid('Moon',d,'vedic')/(360/27))];
- return{h,tone,ms,nk,colour:COLOURS[hash(key)%COLOURS.length],num:hash(key+'n')%9+1}}
+function dayReading(p,d){const h=houseOf('Moon',d,p.sys,p.sign),tone=TONE(h),ms=signOf('Moon',d,p.sys);
+ const ni=Math.floor(sid('Moon',d,'vedic')/(360/27)),lord=NAK_LORD[ni%9];
+ return{h,tone,ms,nk:NAK[ni],lord:lord[0],colour:lord[1],num:lord[2]}}
 const pill=t=>`<span style="background:${TONE_COL[t]};color:#fff;border-radius:12px;padding:2px 10px;font-size:.85rem;white-space:nowrap">${TONE_TXT[t]}</span>`;
 
 function astroDaily(p){const d=new Date();d.setDate(d.getDate()+astroOff);const base=noon(ld(d)),r=dayReading(p,base);
  const lbl=astroOff===0?'Today':astroOff===1?'Tomorrow':astroOff===-1?'Yesterday':fmtD(base);
  return`<div class=card><div class=item style="border:0;padding:0;margin:0"><button class=g onclick="astroOff--;render()" aria-label="Previous day">‹</button><b>${lbl} · ${base.toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'})}</b><button class=g onclick="astroOff++;render()" aria-label="Next day">›</button></div>
  <h3 style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${KEY[r.h]} ${pill(r.tone)}</h3><p>${DAILY[r.h]}</p>
- <div class=grid><div>Lucky colour<div class=big style="font-size:1.2rem">${r.colour}</div></div><div>Lucky number<div class=big style="font-size:1.2rem">${r.num}</div></div><div>Moon in<div class=big style="font-size:1.2rem">${SIGNS[r.ms][p.sys==='western'?0:1]}</div></div>${p.sys==='western'?'':`<div>Nakshatra<div class=big style="font-size:1.2rem">${r.nk}</div></div>`}</div>
- <p class=m>The Moon is in your ${ORD[r.h]} house today, which rules ${AREA[r.h]}.</p></div>`}
+ <div class=grid><div>Lucky colour<div class=big style="font-size:1.2rem">${r.colour}</div></div><div>Lucky number<div class=big style="font-size:1.2rem">${r.num}</div></div><div>Moon (Chandra) in<div class=big style="font-size:1.2rem">${SIGNS[r.ms][1]}</div></div><div>Nakshatra<div class=big style="font-size:1.2rem">${r.nk}</div></div></div>
+ <p class=m>Chandra is in the ${ORD[r.h]} house from your Rashi today, which rules ${AREA[r.h]}. Lucky colour and number come from ${r.lord}, the lord of today's nakshatra.</p></div>`}
 
 function astroWeekly(p){const t=new Date(),mon=new Date(t.getFullYear(),t.getMonth(),t.getDate()-((t.getDay()+6)%7)+7*astroOff);
  const days=[...Array(7)].map((_,i)=>{const d=noon(ld(new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+i)));return{d,...dayReading(p,d)}});
  const good=days.filter(x=>x.tone==='good'),bad=days.filter(x=>x.tone==='careful');
- const sunH=houseOf('Sun',days[3].d,p.sys,p.sign),merH=houseOf('Mercury',days[3].d,p.sys,p.sign),venH=houseOf('Venus',days[3].d,p.sys,p.sign);
  return`<div class=card><div class=item style="border:0;padding:0;margin:0"><button class=g onclick="astroOff--;render()" aria-label="Previous week">‹</button><b>Week of ${fmtD(days[0].d)} – ${fmtD(days[6].d)}</b><button class=g onclick="astroOff++;render()" aria-label="Next week">›</button></div>
  <p><b>Overview.</b> ${good.length>=4?'A strong week overall, with more good days than difficult ones.':bad.length>=3?'A week to pace yourself; plan important work around the better days.':'A balanced week with ups and downs; use the good days for important tasks.'}</p>
  <p><b>Best days:</b> ${good.map(x=>fmtD(x.d)).join(', ')||'none stand out'}<br><b>Go slow on:</b> ${bad.map(x=>fmtD(x.d)).join(', ')||'no difficult days'}</p>
@@ -100,9 +98,9 @@ function astroMonthly(p){const t=new Date(),m0=new Date(t.getFullYear(),t.getMon
 async function astroView(){const p=astroPrefs();if(typeof Astronomy==='undefined')return'<h2>Astrology</h2><p>Could not load the astrology calculator. Check your internet connection and reload.</p>';
  if(!p||astroEdit)return`<h2>Astrology</h2>${astroSetup(p)}`;
  const tabs=[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']];
- return`<h2>Astrology</h2><p>${signName(p.sign,p.sys)} · ${p.sys==='western'?'Western':'Vedic'} <button class=g onclick="astroEdit=true;render()">Change</button></p>
+ return`<h2>Astrology</h2><p>Your Rashi: ${signName(p.sign,p.sys)} <button class=g onclick="astroEdit=true;render()">Change</button></p>
  <div class=acts style="margin:8px 0">${tabs.map(([k,l])=>`<button class="${astroTab===k?'':'g'}" onclick="astroTab='${k}';astroOff=0;render()">${l}</button>`).join('')}</div>
  ${{daily:astroDaily,weekly:astroWeekly,monthly:astroMonthly}[astroTab](p)}
- <p class=m>Readings are worked out from where the Moon and planets actually are, counted from your sign. They are general guidance for fun, not a replacement for a full birth chart reading.</p>`}
+ <p class=m>Readings follow Vedic astrology: the real sidereal positions of Chandra and the grahas (Lahiri ayanamsa), counted from your Rashi by the gochara rules. They are general guidance for everyone with your Rashi, not a full kundli reading.</p>`}
 function astroCard(){const p=astroPrefs();if(!p||typeof Astronomy==='undefined')return'';const r=dayReading(p,noon(today()));
  return`<div class=card><b>Your day · ${signName(p.sign,p.sys)}</b><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0">${KEY[r.h]} ${pill(r.tone)}</div><span class=m>Lucky colour ${r.colour}, number ${r.num}. </span><button class=g onclick="view='astro';astroTab='daily';astroOff=0;render()">Read more</button></div>`}
