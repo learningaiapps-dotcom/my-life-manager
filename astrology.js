@@ -82,18 +82,19 @@ function astroWeekly(p){const t=new Date(),mon=new Date(t.getFullYear(),t.getMon
  const good=days.filter(x=>x.tone==='good'),bad=days.filter(x=>x.tone==='careful');
  const sunH=houseOf('Sun',days[3].d,p.sys,p.sign),merH=houseOf('Mercury',days[3].d,p.sys,p.sign),venH=houseOf('Venus',days[3].d,p.sys,p.sign);
  return`<div class=card><div class=item style="border:0;padding:0;margin:0"><button class=g onclick="astroOff--;render()" aria-label="Previous week">‹</button><b>Week of ${fmtD(days[0].d)} – ${fmtD(days[6].d)}</b><button class=g onclick="astroOff++;render()" aria-label="Next week">›</button></div>
- <p><b>Overview.</b> ${good.length>=4?'A strong week overall, with more good days than difficult ones.':bad.length>=3?'A week to pace yourself; plan important work around the better days.':'A balanced week with ups and downs; use the good days for important tasks.'}
- The Sun lights up your ${ORD[sunH]} house (${AREA[sunH]}), Mercury your ${ORD[merH]} (${AREA[merH]}) and Venus your ${ORD[venH]} (${AREA[venH]}).</p>
+ <p><b>Overview.</b> ${good.length>=4?'A strong week overall, with more good days than difficult ones.':bad.length>=3?'A week to pace yourself; plan important work around the better days.':'A balanced week with ups and downs; use the good days for important tasks.'}</p>
  <p><b>Best days:</b> ${good.map(x=>fmtD(x.d)).join(', ')||'none stand out'}<br><b>Go slow on:</b> ${bad.map(x=>fmtD(x.d)).join(', ')||'no difficult days'}</p>
  <table>${days.map(x=>`<tr><td>${fmtD(x.d)}</td><td>${KEY[x.h]}</td><td>${pill(x.tone)}</td></tr>`).join('')}</table></div>`}
 
+const AREA_S=['health and self','money and family','effort and communication','home and family peace','children and studies','work and health','partnerships','big decisions','luck and learning','career','income and friends','spending'];
 function astroMonthly(p){const t=new Date(),m0=new Date(t.getFullYear(),t.getMonth()+astroOff,1),n=new Date(m0.getFullYear(),m0.getMonth()+1,0).getDate(),mid=noon(ld(new Date(m0.getFullYear(),m0.getMonth(),15)));
  const days=[...Array(n)].map((_,i)=>{const d=noon(ld(new Date(m0.getFullYear(),m0.getMonth(),i+1)));return{d,...dayReading(p,d)}});
- const pl=PL.map(x=>{const h=houseOf(x.b,mid,p.sys,p.sign),ok=x.g.includes(h),s=signOf(x.b,mid,p.sys);return{...x,h,ok,s,r:retro(x.b,mid)}});
- const score=pl.filter(x=>x.ok).length;
+ const pl=PL.map(x=>{const h=houseOf(x.b,mid,p.sys,p.sign);return{h,ok:x.g.includes(h)}}),score=pl.filter(x=>x.ok).length;
+ const gA=pl.filter(x=>x.ok).map(x=>x.h),cA=pl.filter(x=>!x.ok).map(x=>x.h),both=gA.filter(h=>cA.includes(h)),uniq=a=>[...new Set(a.filter(h=>!both.includes(h)))].slice(0,3).map(h=>AREA_S[h]).join(', ').replace(/, ([^,]*)$/,' and $1');const good=uniq(gA),care=uniq(cA);
+ const tone=score>=5?'good':score>=3?'mixed':'careful';
  return`<div class=card><div class=item style="border:0;padding:0;margin:0"><button class=g onclick="astroOff--;render()" aria-label="Previous month">‹</button><b>${m0.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</b><button class=g onclick="astroOff++;render()" aria-label="Next month">›</button></div>
- <p><b>Overview.</b> ${score>=5?'A supportive month: most planets are working in your favour, so push ahead with plans.':score>=3?'A mixed month: progress comes with steady effort. Choose your timing carefully.':'A month for patience: focus on finishing pending work and avoid big risks.'} ${(rl=>rl.length?rl.join(' and ')+(rl.length>1?' are':' is')+' moving backward (retrograde) this month, so double-check related matters.':'')(pl.filter(x=>x.r&&['Mercury','Venus','Mars','Jupiter','Saturn'].includes(x.k)).map(x=>x.k))}</p>
- ${pl.map(x=>`<div class=item><div><b>${x.k}</b> in ${SIGNS[x.s][p.sys==='western'?0:1]}${x.r?' (retrograde)':''} · your ${ORD[x.h]} house<br><span class=m>Affects ${AREA[x.h]}. ${x.k} stands for ${x.t}. ${x.ok?'A helpful position, make good use of it.':'Handle this area with patience and avoid rash moves.'}</span></div>${pill(x.ok?'good':'careful')}</div>`).join('')}
+ <h3 style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${tone==='good'?'A supportive month':tone==='mixed'?'A mixed month':'A month for patience'} ${pill(tone)}</h3>
+ <p>${tone==='good'?'Things are working in your favour. Push ahead with plans you have been waiting on.':tone==='mixed'?'Progress comes with steady effort. Pick your timing carefully for important work.':'Focus on finishing pending work and avoid big risks this month.'}${good?` Good for ${good}.`:''}${care?` Go carefully with ${care}.`:''}</p>
  <p><b>Good dates:</b> ${days.filter(x=>x.tone==='good').map(x=>x.d.getDate()).join(', ')}<br><b>Go-slow dates:</b> ${days.filter(x=>x.tone==='careful').map(x=>x.d.getDate()).join(', ')}</p></div>`}
 
 async function astroView(){const p=astroPrefs();if(typeof Astronomy==='undefined')return'<h2>Astrology</h2><p>Could not load the astrology calculator. Check your internet connection and reload.</p>';
